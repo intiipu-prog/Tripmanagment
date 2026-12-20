@@ -1560,7 +1560,7 @@ const Store={db:null,local:false};
 let downloads=null;
 const LKEY='trip-settle-v1';
 /* ===== 배포 설정 =====
-   GitHub Pages(*.github.io)에서 열면 Firebase(Firestore + 로그인)에 저장하고,
+   Firebase Hosting(*.web.app)이나 GitHub Pages(*.github.io)에서 열면 Firebase(Firestore + 로그인)에 저장하고,
    claude.ai에서 열면 claude 서버 DB에 저장합니다. 같은 index.html 하나로 동작합니다. */
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDT8KOcYYBp7omsnQq6lKGU50ytGTh9XG4",
@@ -1572,7 +1572,8 @@ const FIREBASE_CONFIG = {
 }; /* Firebase 프로젝트: tripmanagment-a8c30 · 컬렉션 trips/plans/people */
 const FB_VER='10.12.2';
 const GH_REPO_DEFAULT='intiipu-prog/Tripmanagment';
-function useFirebase(){return /github\.io$/i.test(location.hostname)||/[?&]fb=1\b/.test(location.search);}
+const HOSTED_RE=/(github\.io|web\.app|firebaseapp\.com)$/i;
+function useFirebase(){return HOSTED_RE.test(location.hostname)||/[?&]fb=1\b/.test(location.search);}
 function isEditor(){return !!S.editor&&!S.viewOnly;}
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector('script[src="'+src+'"]')){res();return;}const x=document.createElement('script');x.src=src;x.onload=res;x.onerror=()=>rej(new Error('스크립트를 불러오지 못했습니다'));document.head.appendChild(x);});}
 // Firestore를 claude DB와 같은 모양으로 감싼다 (문서는 {json, updatedAt}로 저장)
@@ -1688,7 +1689,7 @@ async function init(){
 
 /* ---------- 조회 전용(QR) ---------- */
 const ART_URL='https://claude.ai/artifact/Fguv3QmGZRVR9ShhqVF6jd';
-const appBase=()=>S.store==='fb'||/github\.io$/i.test(location.hostname)?location.origin+location.pathname:ART_URL;
+const appBase=()=>S.store==='fb'||HOSTED_RE.test(location.hostname)?location.origin+location.pathname:ART_URL;
 const viewUrl=id=>`${appBase()}#view-${id}`;
 const planUrl=id=>`${appBase()}#plan-${id}`;
 function parseHash(){const m=String(location.hash||'').match(/^#(view|plan)-([A-Za-z0-9-]+)$/);return m?{kind:m[1]==='plan'?'plan':'trip',id:m[2]}:null;}
@@ -3378,7 +3379,7 @@ async function ghBackup(manual){
 function ghInfo(){const c=ghCfg();return (c.last?'마지막 백업: '+new Date(c.last).toLocaleString('ko-KR'):'아직 백업하지 않았습니다')+(c.lastErr?` · <span style="color:var(--danger)">최근 오류: ${esc(c.lastErr)}</span>`:'');}
 async function fetchBackup(name){
   const c=ghCfg();const urls=[];
-  if(/github\.io$/i.test(location.hostname))urls.push('data/'+name);
+  if(HOSTED_RE.test(location.hostname))urls.push('data/'+name);
   urls.push(`https://raw.githubusercontent.com/${c.repo}/${c.branch}/data/${name}`);
   for(const u of urls){try{const r=await fetch(u+(u.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(r.ok)return await r.json();}catch(e){}}
   return null;
@@ -3404,7 +3405,7 @@ function settingsModal(){
     <div class="btns" style="margin-top:8px"><button class="btn sm primary" data-gh="save">저장</button><button class="btn sm" data-gh="test">연결 확인</button><button class="btn sm" data-gh="now">지금 백업</button>${c.token?'<button class="btn sm danger" data-gh="forget">토큰 삭제</button>':''}</div>
     <div class="muted small" style="margin-top:6px" data-ghinfo>${ghInfo()}</div>
     <details class="small muted" style="margin-top:8px"><summary style="cursor:pointer">토큰 만드는 방법</summary><div style="margin-top:6px;line-height:1.7">GitHub → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token<br>Repository access: <b>Only select repositories</b> → ${esc(c.repo.split('/')[1]||'')}<br>Permissions → Repository permissions → <b>Contents: Read and write</b> → 생성 후 복사해 위에 붙여넣기</div></details>`
-    :`<h4 class="sec">GitHub 백업</h4><p class="muted small" style="margin-top:0">claude.ai 페이지 안에서는 외부 주소 호출이 막혀 GitHub 백업을 쓸 수 없습니다. GitHub 버전(${esc(GH_REPO_DEFAULT.split('/')[0])}.github.io)에서 설정하세요. 대신 아래 <b>전체 백업 파일</b>로 옮길 수 있습니다.</p>`;
+    :`<h4 class="sec">GitHub 백업</h4><p class="muted small" style="margin-top:0">claude.ai 페이지 안에서는 외부 주소 호출이 막혀 GitHub 백업을 쓸 수 없습니다. Firebase 버전(tripmanagment-a8c30.web.app)에서 설정하세요. 대신 아래 <b>전체 백업 파일</b>로 옮길 수 있습니다.</p>`;
   openModal('설정',`<p style="margin-top:0">${where}</p>${gh}
     <h4 class="sec">백업에서 불러오기</h4>
     <div class="btns">${ghAvail()?'<button class="btn sm" data-gh="restore">GitHub 백업(data/)에서 불러오기</button>':''}<button class="btn sm" data-gh="filein">백업 파일(.json)에서 불러오기</button><input type="file" accept=".json,application/json" data-bfile hidden></div>
