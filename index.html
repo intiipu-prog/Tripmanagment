@@ -4,9 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>출장/여행 비용</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#16213d">
+<meta property="og:title" content="출장/여행 비용 종합">
+<meta property="og:description" content="출장·여행 경비 정산과 예상 비용 검토">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2316213d'/%3E%3Ctext x='50' y='69' font-size='54' text-anchor='middle'%3E✈️%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{
   --bg:#f3f4f6;--card:#fff;--ink:#1b2130;--muted:#6b7280;--line:#e3e6eb;
@@ -334,7 +339,35 @@ input[type=date]:disabled{background:#f3f4f6;color:var(--muted)}
   .tabs button{flex:1}
   .rate-row{flex-wrap:wrap}
   .ra{width:100%;justify-content:flex-end}
+  .f input,.f select,.f textarea,.inp,.search,.paste,.quick input,.sd-t{font-size:16px} /* 아이폰 자동 확대 방지 */
 }
+/* 메뉴·버튼 아이콘 */
+.btn[data-act=importTrip]::before,.btn[data-act=peopleImport]::before{content:"📥 ";font-size:.92em}
+.btn[data-act=exportTrips]::before,.btn[data-act=peopleExport]::before{content:"📤 ";font-size:.92em}
+.btn[data-act=copyTripFrom]::before,.btn[data-act=copyPlanFrom]::before,.btn[data-act=dupTrip]::before,.btn[data-act=dupPlan]::before,.btn[data-act=copyAcct]::before,.btn[data-act=copySettle]::before{content:"📋 ";font-size:.92em}
+.btn[data-act=openTrip]::before,.btn[data-act=openPlan]::before{content:"📂 ";font-size:.92em}
+.btn[data-act=editTrip]::before,.btn[data-act=editPlan]::before,.btn[data-act=editExp]::before,.btn[data-act=editItem]::before,.btn[data-act=editPerson]::before,.btn[data-act=editAcct]::before{content:"✏️ ";font-size:.92em}
+.btn[data-act=qrTrip]::before,.btn[data-act=qrPlan]::before{content:"🔳 ";font-size:.92em}
+.btn[data-act=delTrip]::before,.btn[data-act=delPlan]::before,.btn[data-act=delExp]::before,.btn[data-act=delItem]::before,.btn[data-act=delPerson]::before,.btn[data-act=delAcct]::before{content:"🗑️ ";font-size:.92em}
+.btn[data-act=exportTrip]::before,.btn[data-act=exportPlan]::before{content:"📊 ";font-size:.92em}
+.btn[data-act=pdfTrip]::before,.btn[data-act=pdfPlan]::before{content:"📄 ";font-size:.92em}
+.btn[data-act=login]::before{content:"🔑 ";font-size:.92em}
+.btn[data-act=logout]::before{content:"🚪 ";font-size:.92em}
+.btn[data-act=viewOnly]::before{content:"👀 ";font-size:.92em}
+.btn[data-act=pickMembers]::before{content:"👥 ";font-size:.92em}
+.btn[data-act=pullAccts]::before{content:"🏦 ";font-size:.92em}
+.btn[data-act=planToTrip]::before{content:"✈️ ";font-size:.92em}
+#tabs [data-view=trips]::before{content:"✈️ "}
+#tabs [data-view=plans]::before{content:"🧮 "}
+#tabs [data-view=people]::before{content:"👥 "}
+.subtabs [data-tab=expenses]::before{content:"🧾 "}
+.subtabs [data-tab=settle]::before{content:"💰 "}
+.subtabs [data-tab=members]::before{content:"👥 "}
+.subtabs [data-tab=rates]::before{content:"💱 "}
+.subtabs [data-tab=items]::before{content:"🧾 "}
+.subtabs [data-tab=summary]::before{content:"📊 "}
+.subtabs [data-tab=sched]::before{content:"📅 "}
+@media (max-width:640px){#tabs{padding:0 2px}#tabs button{flex:1 1 auto;padding:12px 4px;font-size:14px;white-space:nowrap}.subtabs button{white-space:nowrap;padding-left:2px;padding-right:2px;font-size:13.5px}}
 </style>
 </head>
 <body>
@@ -1588,19 +1621,30 @@ function fbAdapter(fs){
 }
 
 const bag=col=>S[col]||(S[col]={});
-const over={},ver={},pending={};
+const over={},ver={},pending={},lastSnap={};
+const unsaved=()=>!!Store.db&&(Object.keys(over).length>0||Object.keys(debT).length>0);
+let saveT=null;
+function showSaving(){ // 서버가 저장을 확인할 때까지 상태 표시
+  if(!Store.db||S.ro||S.dbErr||S.fatal)return;
+  clearTimeout(saveT);
+  if(!unsaved()){setStatus(S.store==='fb'?'Firebase 저장':'서버 저장','ok');return;}
+  setStatus('저장 중…','local');
+  saveT=setTimeout(()=>{if(unsaved()&&!S.ro)setStatus('저장 안 됨 · 인터넷 확인','err');},8000);
+}
 let chain=Promise.resolve();
 function scheduleSave(col,id){
   const key=col+'/'+id, obj=bag(col)[id];
   over[key]=obj?clean(obj):null; ver[key]=(ver[key]||0)+1;
   if(!Store.db){persistLocal();delete over[key];ghSchedule();return;}
+  showSaving();
   if(pending[key])return; pending[key]=true;
   chain=chain.then(async()=>{
     pending[key]=false; const v=ver[key]; const data=over[key];
     const ref=Store.db.collection(col).doc(id);
     try{ await writeOnce(ref,data); }
-    catch(err){ delete over[key]; writeErr(err); render(); return; }
+    catch(err){ if(ver[key]===v)delete over[key]; if(lastSnap[col])applySnap(col,lastSnap[col]); writeErr(err); showSaving(); render(); return; }
     if(ver[key]===v) delete over[key];
+    showSaving();
     ghSchedule();
   });
 }
@@ -1620,7 +1664,7 @@ function writeErr(err){const c=err&&err.code;
   toast(c==='invalid_argument'?'저장 권한이 없거나 데이터 형식 오류입니다.':c==='quota_exceeded'?'저장 공간 한도를 초과했습니다. 오래된 출장을 삭제해 주세요.':c==='resource_exhausted'?'요청이 많습니다. 잠시 후 다시 시도하세요.':'서버 저장에 실패했습니다. 잠시 후 다시 시도하세요.',true);}
 function persistLocal(){try{localStorage.setItem(LKEY,JSON.stringify({people:S.people,trips:S.trips,plans:S.plans}));}catch(e){}}
 function applySnap(col,snap){
-  const b={}; snap.docs.forEach(d=>{b[d.id]={...clone(d.data()),id:d.id};});
+  lastSnap[col]=snap;const b={}; snap.docs.forEach(d=>{b[d.id]={...clone(d.data()),id:d.id};});
   Object.keys(over).forEach(k=>{const i=k.indexOf('/');if(k.slice(0,i)!==col)return;const id=k.slice(i+1);if(over[k])b[id]={...clone(over[k]),id};else delete b[id];});
   S[col]=b;
 }
@@ -1635,21 +1679,39 @@ function deleteTrip(id){delete S.trips[id];scheduleSave('trips',id);}
 function setStatus(txt,cls){if(S.ro&&cls!=='err'){txt='조회 전용';cls='ok';}const s=$('#status');s.textContent=txt;s.className='status '+(cls||'');}
 
 const subs={};
+// QR·링크로 연 비로그인 방문자는 그 여정 하나만 받는다 (다른 여정은 내려받지 않음)
+const oneDoc=col=>S.store==='fb'&&!S.editor&&S.viewId?(col===(S.viewKind==='plan'?'plans':'trips')?S.viewId:''):null;
 function subscribe(col){
   if(subs[col]||!Store.db)return;
-  subs[col]=Store.db.collection(col).onSnapshot(snap=>{
+  const one=oneDoc(col);
+  const ok=snap=>{
     applySnap(col,snap);S.got[col]=true;
     const need=['trips','plans'].concat(S.editor?['people']:[]);
-    if(need.every(c=>S.got[c])){if(!snap.metadata.fromCache){clearTimeout(S.slowT);S.slow=false;}if(S.mode==='loading')S.mode='ready';}
+    if(need.every(c=>S.got[c])){if(!snap.metadata.fromCache){clearTimeout(S.slowT);S.slow=false;}S.mode='ready';showSaving();}
     if(S.mode==='ready')render();
-  },err=>{clearTimeout(S.slowT);S.mode='ready';if(col==='people'&&S.store==='fb'){S.people={};render();return;}setStatus('서버 오류','err');S.dbErr=true;render();});
+  };
+  if(one===''){subs[col]=()=>{};ok({docs:[],metadata:{}});return;}
+  const fail=err=>{
+    clearTimeout(S.slowT);delete subs[col];
+    if(S.store==='fb'&&err&&err.code==='permission-denied'){ // 규칙에서 막은 목록: 오류가 아니라 '로그인 필요'
+      if(col!=='people'&&!S.editor)S.locked=true;
+      if(col!=='people'&&S.editor)S.noAuth=true;
+      ok({docs:[],metadata:{}});return;}
+    S.mode='ready';setStatus('서버 오류','err');S.dbErr=true;render();};
+  subs[col]=one?Store.db.doc(col+'/'+one).onSnapshot(d=>ok({docs:d.exists?[d]:[],metadata:d.metadata||{}}),fail)
+    :Store.db.collection(col).onSnapshot(ok,fail);
 }
-function unsubscribe(col){if(subs[col]){try{subs[col]();}catch(e){}delete subs[col];}S.got[col]=false;}
+function unsubscribe(col){if(subs[col]){try{subs[col]();}catch(e){}delete subs[col];}S.got[col]=false;delete lastSnap[col];}
 function startSubs(){
-  S.got=S.got||{};S.mode='loading';render();
+  S.got=S.got||{};S.mode='loading';S.locked=false;S.noAuth=false;S.subKey=subKey();render();
   clearTimeout(S.slowT);S.slowT=setTimeout(()=>{if(S.mode==='loading'){S.mode='ready';S.slow=true;setStatus('서버 응답 지연','err');render();}},10000);
   subscribe('trips');subscribe('plans');
   if(S.editor)subscribe('people');else{unsubscribe('people');S.people={};}
+}
+const subKey=()=>(S.editor?'ed':'vw')+(S.store==='fb'&&!S.editor&&S.viewId?':'+S.viewKind+':'+S.viewId:'');
+function resubscribe(){ // 로그인 상태나 보는 링크가 바뀌면 받을 범위를 다시 정한다
+  if(!Store.db||!S.got||S.subKey===subKey())return;
+  ['trips','plans','people'].forEach(unsubscribe);startSubs();
 }
 async function initFirebase(){
   if(!FIREBASE_CONFIG)throw new Error('Firebase 설정값이 아직 입력되지 않았습니다');
@@ -1663,15 +1725,16 @@ async function initFirebase(){
     S.fbUser=u||null;S.editor=!!u;if(!u)S.viewOnly=false;
     applyHash();
     if(first){first=false;startSubs();}
-    else{if(S.editor)subscribe('people');else{unsubscribe('people');S.people={};if(S.view==='people')S.view='trips';}render();}
+    else{if(!S.editor&&S.view==='people')S.view='trips';resubscribe();render();}
   });
 }
 async function init(){
   render();
-  window.addEventListener('hashchange',()=>{applyHash();render();window.scrollTo(0,0);});
+  window.addEventListener('hashchange',()=>{applyHash();if(S.store==='fb')resubscribe();render();window.scrollTo(0,0);});
   if(useFirebase()){
     try{await initFirebase();return;}
-    catch(e){console.error(e);toast('Firebase 연결 실패: '+((e&&e.message)||e)+' · 이 기기에만 저장합니다',true);}
+    catch(e){ // 서버에 못 붙으면 편집을 막는다 (이 기기에만 저장된 채 모르고 쓰는 일 방지)
+      console.error(e);Store.db=null;S.store='fb';S.editor=false;S.fatal=true;S.mode='ready';applyHash();setStatus('연결 실패','err');render();return;}
   }
   const use=n=>{try{return(window.claude&&typeof window.claude.use==='function')?Promise.race([window.claude.use(n),sleep(10000).then(()=>null)]).catch(()=>null):Promise.resolve(null);}catch(e){return Promise.resolve(null);}};
   const [db,dl,usr]=await Promise.all([use('db'),use('downloads'),use('user')]);
@@ -1700,6 +1763,7 @@ function applyHash(){
   if(h&&h.kind==='plan'){S.view='plan';S.planId=id;if(!['items','summary','sched','rates'].includes(S.planTab))S.planTab='items';}
   document.body.classList.toggle('ro',S.ro);document.body.classList.toggle('linkview',!!id);
   if(!isEditor()&&S.view==='people')S.view='trips';
+  if(S.fatal)return;
   setStatus(S.ro?'조회 전용':S.store==='fb'?'Firebase 저장':Store.local?'이 기기에만 저장':'서버 저장',S.ro?'ok':(Store.local?'local':'ok'));
 }
 function qrMatrix(text){const q=new QRLib.QRCode(-1,QRLib.ECL.M);q.addData(text);q.make();const n=q.getModuleCount();
@@ -1722,10 +1786,10 @@ function qrSection(t,kind){
   const isPlan=kind==='plan';const url=isPlan?planUrl(t.id):viewUrl(t.id);
   return `<section class="card qr-card"><h4 class="sec" style="margin-top:0">조회 전용 QR <small>읽기만 가능 · 수정 불가</small></h4>
     <div class="qr-wrap"><div class="qr">${qrSVG(url)}</div>
-    <div class="qr-info"><p class="small" style="margin-top:0">휴대폰 카메라로 찍으면 <b>${esc(t.name)}</b>의 ${isPlan?'예상 경비·비용 요약·일정':'지출 내역·정산'}을 조회 전용으로 엽니다. 수정·삭제·입력 버튼이 없고, 저장 권한도 소유자에게만 있습니다. 연락처·이메일 같은 인원 정보는 보이지 않습니다.</p>
+    <div class="qr-info"><p class="small" style="margin-top:0">휴대폰 카메라로 찍으면 <b>${esc(t.name)}</b>의 ${isPlan?'예상 경비·비용 요약·일정':'지출 내역·정산'}을 조회 전용으로 엽니다. 수정·삭제·입력 버튼이 없고, 저장은 로그인한 편집자만 할 수 있습니다. 연락처·이메일 같은 인원 정보는 보이지 않습니다.</p>
       <div class="qr-url">${esc(url)}</div>
       <div class="btns"><button class="btn sm" data-act="copyLink" data-id="${t.id}" data-kind="${isPlan?'plan':'trip'}">링크 복사</button><button class="btn sm" data-act="saveQR" data-id="${t.id}" data-kind="${isPlan?'plan':'trip'}">QR 이미지 저장</button><button class="btn sm" data-act="previewView" data-id="${t.id}" data-kind="${isPlan?'plan':'trip'}">조회 화면 미리보기</button></div>
-      <p class="muted small" style="margin-bottom:0">QR을 받은 사람은 claude.ai에 로그인해야 하고, 이 페이지를 공유(보기 권한)받아야 열 수 있습니다. 공유는 페이지 오른쪽 위 ‘공유’에서 설정하세요.</p></div></div></section>`;
+      <p class="muted small" style="margin-bottom:0">${S.store==='fb'?`로그인 없이 바로 열립니다. 링크를 아는 사람은 누구나 ${isPlan?'내용을':'이 여정의 이름·금액·입금 계좌를'} 볼 수 있으니 필요한 사람에게만 보내세요.`:'QR을 받은 사람은 claude.ai에 로그인해야 하고, 이 페이지를 공유(보기 권한)받아야 열 수 있습니다. 공유는 페이지 오른쪽 위 ‘공유’에서 설정하세요.'}</p></div></div></section>`;
 }
 function qrModal(t,kind){
   openModal('조회 전용 QR',qrSection(t,kind).replace('<section class="card qr-card">','<section>'),'',()=>{});
@@ -1741,16 +1805,17 @@ function expKRW(e){if(!e.currency||e.currency==='KRW')return pnum(e.amount);retu
 const sortedExp=t=>[...(t.expenses||[])].sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.createdAt||0)-(b.createdAt||0));
 function calc(t){
   const ids=t.memberIds||[]; const per={}; ids.forEach(id=>per[id]={share:0,paid:0});
-  let total=0,unpaid=0; const byCur={};
+  let total=0,unpaid=0,noTarget=0; const byCur={};
   (t.expenses||[]).forEach(e=>{
     const k=expKRW(e); total+=k;
     const c=e.currency||'KRW'; byCur[c]=(byCur[c]||0)+pnum(e.amount);
     const tg=(e.targets||[]).filter(id=>per[id]); tg.forEach(id=>per[id].share+=k/tg.length);
     const py=(e.payers||[]).filter(id=>per[id]); py.forEach(id=>per[id].paid+=k/py.length);
     if(!py.length)unpaid+=k;
+    if(!tg.length)noTarget+=k;
   });
   Object.values(per).forEach(v=>v.net=v.share-v.paid);
-  return{total,avg:ids.length?total/ids.length:0,per,unpaid,byCur};
+  return{total,avg:ids.length?total/ids.length:0,per,unpaid,noTarget,byCur};
 }
 function transfers(c,ids){
   const deb=[],cre=[];
@@ -1772,10 +1837,12 @@ function render(){
   const kSel=ka?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
   const app=$('#app'); const fq=document.activeElement&&document.activeElement.id==='pq'?document.activeElement.selectionStart:null;
   if(S.mode==='loading'){app.innerHTML='<div class="empty">불러오는 중…</div>';return;}
+  if(S.fatal){app.innerHTML='<div class="empty">서버에 연결하지 못했습니다.<br>인터넷 연결을 확인해 주세요. 회사망에서는 Firebase(gstatic.com) 접속이 막혀 있을 수 있습니다.<br><br><button class="btn primary" data-act="reload">다시 시도</button></div>';return;}
   let h='';
+  if(S.noAuth)h+='<div class="note">이 계정에는 편집 권한이 없습니다. 등록된 편집자 계정으로 로그인해 주세요.</div>';
   if(S.slow)h+='<div class="note">서버 응답이 늦어지고 있습니다. 표시된 내용이 최신이 아닐 수 있습니다.</div>';
   if(S.dbErr)h+='<div class="note">서버와 연결이 끊어졌습니다. 페이지를 새로 열어 주세요. 그 전까지의 변경은 저장되지 않을 수 있습니다.</div>';
-  if(Store.local)h+='<div class="note">서버 저장소를 쓸 수 없는 화면이라 이 브라우저에만 저장됩니다. claude.ai에 로그인한 상태로 열면 서버에 저장됩니다.</div>';
+  if(Store.local)h+='<div class="note">서버 저장소를 쓸 수 없는 화면이라 이 브라우저에만 저장됩니다. 운영 주소(tripmanagment-a8c30.web.app)에서 열면 서버에 저장됩니다.</div>';
   if(S.ro&&S.view==='plan'&&!curPlan()){h+=`<div class="empty">예상 여정을 찾을 수 없습니다.<br>삭제되었거나 조회 권한이 없습니다.<br><br><button class="btn" data-act="exitView">비용 검토 목록 보기</button></div>`;app.innerHTML=h;return;}
   if(S.ro&&S.view==='trip'&&!cur()){h+=`<div class="empty">${S.viewId?'여정을 찾을 수 없습니다.<br>삭제되었거나 조회 권한이 없습니다.':'조회 전용 화면입니다.<br>공유받은 QR 또는 링크로 여정을 열어 주세요.'}<br><br><button class="btn" data-act="exitView">여정 목록 보기</button></div>`;app.innerHTML=h;return;}
   if(S.view==='people'&&!isEditor())S.view='trips';
@@ -1784,7 +1851,7 @@ function render(){
   else if(S.view==='plan'&&curPlan())h+=viewPlan(curPlan());
   else if(S.view==='plans'||S.view==='plan'){S.view='plans';h+=viewPlans();}
   else{S.view='trips';h+=viewTrips();}
-  app.innerHTML=h;
+  app.innerHTML=h;guardBack();
   if(fq!==null){const q=$('#pq');if(q){q.focus();try{q.setSelectionRange(fq,fq);}catch(e){}}}
   if(ka){const el=app.querySelector(`[data-keep="${ka}"]`);if(el){el.focus();try{el.setSelectionRange(kSel[0],kSel[1]);}catch(e){}}}
 }
@@ -1794,6 +1861,7 @@ const UIKEY='trip-settle-ui';
 function saveUI(){try{localStorage.setItem(UIKEY,JSON.stringify({tlGroup:S.tlGroup,tlSort:S.tlSort,tlFilter:S.tlFilter}));}catch(e){}}
 function tripStatus(t){const td=today();if(!t.startDate)return'';const e=t.endDate||t.startDate;
   if(td<t.startDate)return '<span class="st up">예정</span>';if(td<=e)return '<span class="st now">진행 중</span>';return '';}
+const lockedHTML=w=>S.locked?`<div class="empty">🔒 전체 ${w} 목록은 편집자만 볼 수 있습니다.<br>공유받은 QR이나 링크로 열어 주세요.<br><br><button class="btn primary" data-act="login">편집자 로그인</button></div>`:`<div class="empty">등록된 ${w}이 없습니다.</div>`;
 function viewTrips(){
   const all=Object.values(S.trips);
   const dir=S.tlSort==='asc'?1:-1;
@@ -1803,7 +1871,7 @@ function viewTrips(){
   const sec=(title,arr,extra)=>{const sum=arr.reduce((s,t)=>s+calc(t).total,0);
     return `<div class="tl-sec"><div class="tl-h"><b>${title}</b><span class="muted small">${arr.length}건 · ${won(sum)}원${extra||''}</span></div><div class="cards plan-grid">${arr.map(tripCard).join('')}</div></div>`;};
   let body='';
-  if(!all.length)body=`<div class="empty">등록된 여정이 없습니다.<br><b>+ 여정 등록</b>으로 시작하세요.</div>`;
+  if(!all.length)body=S.ro?lockedHTML('여정'):`<div class="empty">등록된 여정이 없습니다.<br><b>+ 여정 등록</b>으로 시작하세요.</div>`;
   else if(!list.length)body=`<div class="empty">조건에 맞는 여정이 없습니다.</div>`;
   else if(S.tlGroup==='all'){
     body=`<div class="cards plan-grid">${list.map(tripCard).join('')}</div>`;
@@ -1904,7 +1972,7 @@ function viewSettle(t,c){
     <tfoot><tr><td class="l" colspan="2">정산 합계</td><td>${won(c.total)}</td>${ids.map(id=>{const v=c.per[id].net;return `<td class="${v>0.5?'plus':v<-0.5?'minus':''}">${v>0.5?'+':v<-0.5?'−':''}${won(Math.abs(v))}</td>`;}).join('')}</tr></tfoot></table></div>`:'';
   return `<div class="table-wrap"><table><thead><tr><th class="l">출장자</th><th class="l">팀</th><th>부담액 (+)</th><th>결제액 (−)</th><th>정산 합계</th></tr></thead>
     <tbody>${rows}</tbody><tfoot><tr><td class="l" colspan="2">합계</td><td class="plus">+${won(ts)}</td><td class="minus">−${won(tp)}</td><td>${won(tn)}</td></tr></tfoot></table></div>
-    <p class="legend">정산 합계가 <span class="plus">+</span>이면 더 내야 할 금액, <span class="minus">−</span>이면 돌려받을 금액입니다. 부담액은 각 지출을 지정된 대상 인원 수로 나눈 값입니다.${c.unpaid>0?` 결제자가 지정되지 않은 ${won(c.unpaid)}원은 결제액에 반영되지 않았습니다.`:''}</p>
+    <p class="legend">정산 합계가 <span class="plus">+</span>이면 더 내야 할 금액, <span class="minus">−</span>이면 돌려받을 금액입니다. 부담액은 각 지출을 지정된 대상 인원 수로 나눈 값입니다.${c.unpaid>0?` 결제자가 지정되지 않은 ${won(c.unpaid)}원은 결제액에 반영되지 않았습니다.`:''}${c.noTarget>0?` <b class="plus">대상 인원이 없는 지출 ${won(c.noTarget)}원은 부담액에 빠져 있습니다. 지출 내역에서 대상을 지정하세요.</b>`:''}</p>
     ${accountsHTML(t)}
     <h4 class="sec">송금 안내</h4>
     <div class="list">${xs.length?xs.map(x=>{const a=acctOf(t,x.to);return `<div class="xfer"><span>${esc(memberName(t,x.from))}</span><span class="muted">→</span><span>${esc(memberName(t,x.to))}</span><b>${won(x.a)}원</b></div>${a?`<div class="xfer-acct"><span>${esc(a.bank)} ${esc(a.number)}${a.holder?' · '+esc(a.holder):''}</span><button class="btn sm" data-act="copyAcct" data-id="${a.id}">계좌 복사</button></div>`:''}`;}).join(''):'<div class="xfer muted">주고받을 금액이 없습니다.</div>'}</div>
@@ -1972,7 +2040,7 @@ const stack=[];
 function openModal(title,body,foot,mount){
   const el=document.createElement('div');el.className='overlay';
   el.innerHTML=`<div class="sheet" role="dialog" aria-modal="true"><div class="sheet-head"><h3>${esc(title)}</h3><button class="x" data-close aria-label="닫기">✕</button></div><div class="sheet-body">${body}</div>${foot?`<div class="sheet-foot">${foot}</div>`:''}</div>`;
-  $('#modal-root').appendChild(el);stack.push(el);
+  $('#modal-root').appendChild(el);stack.push(el);guardBack();
   el.addEventListener('click',ev=>{if(ev.target.closest('[data-close]'))closeModal(el);});
   if(mount)mount(el);
   const f=el.querySelector('input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea');if(f&&matchMedia('(min-width:641px)').matches)setTimeout(()=>f.focus(),30);
@@ -2087,6 +2155,7 @@ function tripModal(trip,draft){
       if(!d.name){toast('출장명을 입력하세요',true);return;}
       if(d.startDate&&d.endDate&&d.endDate<d.startDate){toast('종료일이 시작일보다 빠릅니다',true);return;}
       const removed=(trip?.memberIds||[]).filter(id=>!sel.has(id));
+      const live=trip&&S.trips[d.id];if(live){d.expenses=clone(live.expenses||[]);d.accounts=clone(live.accounts||[]);} // 수정 창을 여는 동안 추가된 지출·계좌 보존
       const finish=()=>{d.memberIds=[...sel];cleanupRemoved(d,removed);saveTrip(d);closeModal(el);
         if(isNew){S.view='trip';S.tripId=d.id;S.tripTab=d.memberIds.length?'expenses':'members';}
         render();toast(draft?`복사해서 등록했습니다${(d.expenses||[]).length?` · 지출 ${d.expenses.length}건`:''}`:isNew?'출장을 등록했습니다':'저장했습니다');};
@@ -2869,7 +2938,7 @@ function viewPlans(){
       <div class="tc-purpose">${esc(bizLine(p))}</div>
       <div class="tc-stats"><span>${planHead(p)}명 · ${nightsLbl(p)}</span><span>1인 ${won(c.per)}원</span><b>${won(c.total)}원</b></div></div>
     <div class="tc-actions"><button class="btn sm" data-act="openPlan" data-id="${p.id}">열기</button>${S.ro?'':`<button class="btn sm" data-act="editPlan" data-id="${p.id}">수정</button>`}<button class="btn sm" data-act="qrPlan" data-id="${p.id}">QR</button>${S.ro?'':`<button class="btn sm" data-act="dupPlan" data-id="${p.id}">복사</button><button class="btn sm danger" data-act="delPlan" data-id="${p.id}">삭제</button>`}</div></article>`;}).join('')}</div>`
-  :`<div class="empty">예상 여정이 없습니다.<br><b>+ 예상 여정 만들기</b>로 계획을 시작하세요.</div>`}`;
+  :S.ro?lockedHTML('예상 여정'):`<div class="empty">예상 여정이 없습니다.<br><b>+ 예상 여정 만들기</b>로 계획을 시작하세요.</div>`}`;
 }
 
 function viewPlan(p){
@@ -2989,6 +3058,7 @@ function planModal(plan,draft){
       d.location=[d.city,d.country].filter(Boolean).join(', ');
       if(!d.name){toast('예상 여정명을 입력하세요',true);return;}
       if(d.startDate&&d.endDate&&d.endDate<d.startDate){toast('종료일이 시작일보다 빠릅니다',true);return;}
+      const live=plan&&S.plans[d.id];if(live){d.items=clone(live.items||[]);d.schedule=clone(live.schedule||{});}
       savePlan(d);closeModal(el);if(isNew){S.view='plan';S.planId=d.id;S.planTab='items';}
       render();toast(draft?`복사해서 만들었습니다 · 경비 ${(d.items||[]).length}건`:isNew?'예상 여정을 만들었습니다':'저장했습니다');
     };
@@ -3379,13 +3449,15 @@ async function ghBackup(manual){
 function ghInfo(){const c=ghCfg();return (c.last?'마지막 백업: '+new Date(c.last).toLocaleString('ko-KR'):'아직 백업하지 않았습니다')+(c.lastErr?` · <span style="color:var(--danger)">최근 오류: ${esc(c.lastErr)}</span>`:'');}
 async function fetchBackup(name){
   const c=ghCfg();const urls=[];
-  if(HOSTED_RE.test(location.hostname))urls.push('data/'+name);
+  if(c.token){try{const r=await ghApi('/contents/data/'+name+'?ref='+encodeURIComponent(c.branch),{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'}});if(r.ok)return await r.json();}catch(e){}} // 비공개 저장소도 토큰으로 읽음
+  if(/github\.io$/i.test(location.hostname))urls.push('data/'+name);
   urls.push(`https://raw.githubusercontent.com/${c.repo}/${c.branch}/data/${name}`);
   for(const u of urls){try{const r=await fetch(u+(u.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(r.ok)return await r.json();}catch(e){}}
   return null;
 }
 async function restoreFrom(d,label){
-  const trips=(d.trips||[]).filter(x=>x&&x.id),plans=(d.plans||[]).filter(x=>x&&x.id),people=(d.people||[]).filter(x=>x&&x.id);
+  const good=a=>(Array.isArray(a)?a:[]).filter(x=>x&&/^[\w-]{1,64}$/.test(x.id));
+  const trips=good(d.trips),plans=good(d.plans),people=good(d.people);
   if(!trips.length&&!plans.length&&!people.length){toast('불러올 데이터가 없습니다',true);return;}
   const over=trips.filter(t=>S.trips[t.id]).length+plans.filter(p=>S.plans[p.id]).length+people.filter(p=>S.people[p.id]).length;
   askConfirm(`${label}에서 불러옵니다.\n여정 ${trips.length}건 · 비용 검토 ${plans.length}건 · 인원 ${people.length}명${over?`\n(같은 항목 ${over}건은 백업 내용으로 덮어씁니다)`:''}`,()=>{
@@ -3398,7 +3470,7 @@ function settingsModal(){
   const c=ghCfg(),st=S.store;
   const where=st==='fb'?'✅ Firebase(Firestore)에 저장 · 모든 기기에서 실시간 동기화':st==='db'?'✅ claude 서버 DB에 저장 (claude.ai 페이지)':'⚠️ 이 기기 브라우저에만 저장';
   const gh=ghAvail()?`<h4 class="sec">GitHub 자동 백업 <small>${c.token?'연결됨':'미연결'}</small></h4>
-    <p class="muted small" style="margin-top:0">여정·비용 검토·인원 정보가 바뀌면 30초 뒤 GitHub 저장소 <b>data/</b> 폴더(trips.json · plans.json · people.json)에 자동 저장합니다. 토큰은 <b>이 기기 브라우저에만</b> 저장됩니다. 공개 저장소라 백업 내용(연락처·계좌 포함)은 누구나 볼 수 있습니다.</p>
+    <p class="muted small" style="margin-top:0">여정·비용 검토·인원 정보가 바뀌면 30초 뒤 GitHub 저장소 <b>data/</b> 폴더(trips.json · plans.json · people.json)에 자동 저장합니다. 토큰은 <b>이 기기 브라우저에만</b> 저장됩니다. ⚠️ 저장소가 <b>공개</b>이면 백업 내용(연락처·계좌 포함)을 누구나 볼 수 있습니다. 저장소를 비공개(Private)로 바꾼 뒤 쓰는 것을 권합니다.</p>
     <div class="grid2"><label class="f full">저장소 (소유자/이름)<input name="ghrepo" value="${esc(c.repo)}"></label>
       <label class="f full">GitHub 토큰 ${c.token?'<span class="hint">(저장됨 · 바꿀 때만 입력)</span>':''}<input name="ghtoken" type="password" autocomplete="off" placeholder="${c.token?'••••••••':'github_pat_...'}"></label></div>
     <label class="chk mini"><input type="checkbox" name="ghauto" ${c.auto?'checked':''}><span>변경 시 자동 백업</span></label>
@@ -3475,6 +3547,7 @@ const ACT={
   exitView:()=>{const k=S.viewKind;location.hash='';if(!isEditor()||!(k==='plan'?curPlan():cur())){S.view=k==='plan'?'plans':'trips';}render();},
   newTrip:()=>tripModal(),
   exportTrips:()=>tripsExportModal(),
+  reload:()=>location.reload(),
   login:()=>loginModal(),
   logout:async()=>{try{await firebase.auth().signOut();toast('로그아웃했습니다');}catch(e){}},
   viewOnly:()=>{S.viewOnly=!S.viewOnly;applyHash();render();toast(S.viewOnly?'뷰어 모드로 보는 중입니다 (편집 버튼 숨김)':'편집자 모드로 돌아왔습니다');},
@@ -3507,7 +3580,7 @@ const ACT={
   peopleImport:()=>peopleImportModal(),
   peopleExport:()=>peopleExportModal(),
 };
-const RO_OK=new Set(['exportTrips','tab','exportTrip','copySettle','exitView','copyAcct','ptab','exportPlan','copyPlanSum','pdfTrip','pdfPlan','openTrip','openPlan','back','backPlans','qrTrip','qrPlan','tlGroup','tlSort','tlFilter','login','logout','viewOnly','copyLink','saveQR','previewView']);
+const RO_OK=new Set(['reload','exportTrips','tab','exportTrip','copySettle','exitView','copyAcct','ptab','exportPlan','copyPlanSum','pdfTrip','pdfPlan','openTrip','openPlan','back','backPlans','qrTrip','qrPlan','tlGroup','tlSort','tlFilter','login','logout','viewOnly','copyLink','saveQR','previewView']);
 $('#app').addEventListener('click',e=>{
   const prb=e.target.closest('#plan-rates [data-ract]');
   if(prb){if(S.ro)return;const i=+prb.dataset.i;const p=curPlan();const r=(p.rates||[])[i];if(!r)return;
@@ -3534,6 +3607,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('#modebar [data-a
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.view=b.dataset.view;render();window.scrollTo(0,0);});
 $('#app').addEventListener('focusout',e=>{if(e.target.dataset&&e.target.dataset.sched)flushSoon();});
 window.addEventListener('pagehide',flushSoon);
+window.addEventListener('beforeunload',e=>{if(unsaved()){flushSoon();e.preventDefault();e.returnValue='';}});
+/* 휴대폰 뒤로가기: 창 닫기 → 목록으로 → 그다음에 나가기 */
+let backGuard=false,lastHash=location.hash;
+function guardBack(){if(S.store!=='fb'||backGuard)return;if(stack.length||(!S.viewId&&(S.view==='trip'||S.view==='plan'))){try{history.pushState({guard:1},'');backGuard=true;}catch(e){}}}
+window.addEventListener('popstate',()=>{
+  if(location.hash!==lastHash){lastHash=location.hash;backGuard=false;return;}
+  if(!backGuard)return;backGuard=false;
+  if(stack.length)closeModal();else if(!S.viewId&&S.view==='trip')ACT.back();else if(!S.viewId&&S.view==='plan')ACT.backPlans();
+  guardBack();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&stack.length)closeModal();});
 init();
 </script>

@@ -3,6 +3,7 @@ name: Firebase Hosting 배포
 on:
   push:
     branches: [main]
+    paths-ignore: ['data/**', 'README.md', 'firestore.rules'] # 자동 백업 커밋은 배포하지 않음
   workflow_dispatch:
 jobs:
   deploy:

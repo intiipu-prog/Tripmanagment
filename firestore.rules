@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 편집자로 인정할 계정 (추가할 때는 쉼표로 이어 적기)
+    function isEditor() {
+      return request.auth != null
+        && request.auth.token.email in ['leejc@trip.kai'];
+    }
+    // get = QR·링크로 연 여정 하나, list = 전체 목록
+    match /trips/{id}  { allow get: if true; allow list, write: if isEditor(); }
+    match /plans/{id}  { allow get: if true; allow list, write: if isEditor(); }
+    match /people/{id} { allow read, write: if isEditor(); }
+  }
+}
